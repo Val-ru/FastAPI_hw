@@ -7,6 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from asyncpg.exceptions import UniqueViolationError
+from typing import Optional, List
 
 from sqlalchemy import select
 from datetime import datetime, timezone
@@ -60,25 +61,33 @@ async def get_advert(
     return adv
 
 
-async def get_advert_by_field(
+async def search_ads(
     session: AsyncSession,
-    orm_model: type[models.Advertisement],
-    adv_field: str
-) -> models.Advertisement:
-    for obj in orm_model:
-        if obj == adv_field:
-            stmt = select(orm_model).where(orm_model.obj == adv_field)
-            result = await session.execute(stmt)
-            adv = result.scalar_one_or_none()
-            if not adv:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail=f"{orm_model.__name__} with id {adv_id} not found"
-                )
-            return adv
-        else:
-            return "zzz"
+    title: Optional[str] = None,
+    description: Optional[str] = None,
+    author: Optional[str] = None,
+    price: Optional[float] = None,
+    price_min: Optional[float] = None,
+    price_max: Optional[float] = None
+) -> List[models.Advertisement]:
 
+    query = select(models.Advertisement)
+    
+    if title:
+        query = query.where(models.Advertisement.title.ilike(f"%{title}%"))
+    if description:
+        query = query.where(models.Advertisement.description.ilike(f"%{description}%"))
+    if author:
+        query = query.where(models.Advertisement.author.ilike(f"%{author}%"))
+    if price:
+        query = query.where(models.Advertisement.price == price)
+    if price_min:
+        query = query.where(models.Advertisement.price >= price_min)
+    if price_max:
+        query = query.where(models.Advertisement.price <= price_max)
+
+    result = await session.execute(query)
+    return result.scalars().all()
 
 async def update_advert(
     session: AsyncSession,
@@ -97,13 +106,6 @@ async def update_advert(
     for key, value in update_dict.items():
         setattr(adv, key, value)
 
-    # Если дело отмечено как выполненное, и finish_time еще нет, ставим тукущее время
-    if update_dict.get('done') and adv.finish_time is None:
-        adv.finish_time = datetime.now(timezone.utc)
-
-    # Если дело снова стало невыполненным, сбрасываем finish_time
-    if update_dict.get('done') is False:
-        adv.finish_time = None
 
     await session.commit()
     await session.refresh(adv)

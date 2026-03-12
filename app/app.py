@@ -1,7 +1,8 @@
 # app/app.py
 
-from fastapi import FastAPI, Depends, HTTPException, status
-from typing import Annotated
+from fastapi import FastAPI, Depends, HTTPException, status, Query
+from typing import Annotated, Optional
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lifespan import lifespan
@@ -10,7 +11,7 @@ from database import AsyncSessionLocal
 import models
 import schemas
 from dependencies import get_db_session
-from services import add_advert, get_advert, update_advert, delete_advert
+from services import add_advert, get_advert, search_ads, update_advert, delete_advert 
 
 app = FastAPI(
     title="Purchase and sale service",
@@ -44,15 +45,22 @@ async def get_advertisement(
 
 
 
-@app.get("/advertisement?{query_string}", response_model=schemas.GetAdvResponse, summary="Получить объявление по полю")
-async def get_advertisement_by_field(
-    query_string: str,
-    session: SessionDep
+@app.get("/advertisement", response_model=list[schemas.GetAdvResponse], summary="Получить объявление по полю")
+async def search_advertisements(
+
+    session: SessionDep,
+    title: Optional[str] = Query(None),
+    description: Optional[str] = Query(None),
+    author: Optional[str] = Query(None),
+    price: Optional[float] = Query(None),
+    price_min: Optional[float] = Query(None),
+    price_max: Optional[float] = Query(None)
+    
 ):
     # Используем функцию из services.py
-    adv = await get_advert_by_field(session, models.Advertisement, query_string)
+    result = await search_ads(session, title, description, author, price, price_min, price_max)
     # Преобразуем ORM-модель в словарь и затем в Pydantic-схему
-    return schemas.GetAdvResponse(**adv.to_dict())
+    return result
 
 
 
